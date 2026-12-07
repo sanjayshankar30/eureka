@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>50 m launch predictor</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root{--bg:#eef1f4;--panel:#fff;--ink:#14202b;--mute:#5b6b79;--line:#d3dae1;--acc:#0b6bcb;--warn:#d9501a;--sky:#dfe9f2;--road:#2b3540;--mark:#ffffff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0f161d;--panel:#18222b;--ink:#e6edf3;--mute:#93a3b1;--line:#2b3946;--acc:#4da3ff;--warn:#ff7a45;--sky:#1d2b38;--road:#0b1015;--mark:#c9d4de}}
+:root[data-theme="dark"]{--bg:#0f161d;--panel:#18222b;--ink:#e6edf3;--mute:#93a3b1;--line:#2b3946;--acc:#4da3ff;--warn:#ff7a45;--sky:#1d2b38;--road:#0b1015;--mark:#c9d4de}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Barlow,system-ui,sans-serif}
+header{padding:18px 20px 6px;max-width:1280px;margin:auto}
+h1{margin:0;font-size:28px;font-weight:700;letter-spacing:-.01em}
+header p{margin:4px 0 0;color:var(--mute);max-width:70ch}
+.grid{display:grid;grid-template-columns:320px 1fr;gap:16px;padding:12px 20px 40px;max-width:1280px;margin:auto}
+@media(max-width:900px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:12px 14px}
+aside details{border-bottom:1px solid var(--line);padding:6px 0}
+aside summary{font-weight:700;cursor:pointer;padding:4px 0}
+.f{display:grid;grid-template-columns:1fr 84px;gap:8px;align-items:center;padding:3px 0}
+.f label{font-size:13px;color:var(--mute)}
+input[type=number]{width:100%;padding:5px 6px;border:1px solid var(--line);border-radius:5px;background:var(--bg);color:var(--ink);font:13px 'JetBrains Mono',monospace}
+button,select{font:600 13px Barlow,sans-serif;padding:7px 12px;border-radius:6px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button.p{background:var(--acc);border-color:var(--acc);color:#fff}
+button:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.pre{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+.sum{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:12px}
+.sum div{border-left:3px solid var(--acc);padding:2px 8px}
+.sum b{display:block;font-size:22px;font-weight:700}
+.sum span{font-size:12px;color:var(--mute)}
+canvas{width:100%;display:block;border-radius:6px}
+.ctl{display:flex;gap:8px;align-items:center;margin:8px 0;flex-wrap:wrap}
+.ctl input[type=range]{flex:1;min-width:140px}
+.gauges{display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin:8px 0 12px}
+.gauges div{background:var(--bg);border-radius:6px;padding:6px 8px}
+.gauges span{font-size:12px;color:var(--mute);display:block}
+.gauges b{font:600 17px 'JetBrains Mono',monospace}
+h2{font-size:17px;margin:16px 0 6px}
+.leg{display:flex;gap:12px;flex-wrap:wrap;font-size:12px;color:var(--mute);margin:6px 0}
+.leg i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+.tw{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font:12px 'JetBrains Mono',monospace;min-width:640px}
+th,td{padding:3px 8px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+th{color:var(--mute);font-weight:600;font-family:Barlow,sans-serif}
+td:last-child,th:last-child{text-align:left}
+tr.c td{background:var(--acc);color:#fff}
+.note{font-size:12px;color:var(--mute);margin-top:8px;max-width:80ch}
+textarea{width:100%;height:80px;font:11px 'JetBrains Mono',monospace;background:var(--bg);color:var(--ink);border:1px solid var(--line);margin-top:6px}
+</style>
+</head>
+<body>
+<header>
+<h1>50 m launch predictor</h1>
+<p>Enter your Fardriver settings and bike details. The model steps the bike forward every millisecond, shows the run as an animation, and logs every step.</p>
+</header>
+<div class="grid">
+<aside class="panel">
+<div class="pre">
+<button data-pre="now">My current tune</button>
+<button data-pre="full">100% / 100%</button>
+<button data-pre="boost">With boost</button>
+</div>
+<div id="inputs"></div>
+<p class="note">Defaults come from your ND72340 screenshots (59 A line, 300 A phase, 5 pole pairs, 3.21 gear ratio, 120/70-12 tyre). Mass, battery resistance and tyre grip are guesses. Replace them with real values.</p>
+</aside>
+<section class="panel">
+<div class="sum" id="sum"></div>
+<canvas id="scene" height="250" aria-label="Animated bike and rider on a 50 metre track"></canvas>
+<div class="ctl">
+<button class="p" id="play">Pause</button><button id="replay">Replay</button>
+<input type="range" id="scrub" min="0" max="1" value="0" aria-label="Time">
+<select id="spd" aria-label="Playback speed"><option value="0.1">0.1×</option><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1× real time</option><option value="2">2×</option></select>
+</div>
+<div class="gauges" id="gauges"></div>
+<h2>Run graphs</h2>
+<canvas id="chart" height="340"></canvas>
+<div class="leg" id="leg"></div>
+<h2>Data log (one row per millisecond)</h2>
+<div class="tw"><table id="log"></table></div>
+<div class="ctl"><button id="copy">Copy full CSV</button><span id="msg" class="note"></span></div>
+<textarea id="ta" hidden aria-label="CSV data" readonly></textarea>
+<p class="note">Model: torque = Kt × phase current. Phase current is limited by your phase setting, by line power (battery voltage × line current, including copper loss), by back-EMF near top RPM, by the speed cap, and by tyre grip or wheelie. Battery voltage sags with current. It is an estimate. Compare with a real run and tune the guessed values until the times match.</p>
+</section>
+</div>
+<script>
+const G=[
+['Controller (from Fardriver app)',[
+['phase','Max phase current (A)',300],
+['gp','Gear power output = max line current (A)',88],['gs','Gear speed (%)',30],
+['maxrpm','Max speed (RPM)',3600],['ramp','Throttle ramp 0 to 100% (ms)',300],
+['bline','Boost line current (A)',100],['bphase','Boost phase current (A)',340]]],
+['Battery',[['vnom','Pack voltage at rest (V)',74],['rint','Pack + wiring resistance (Ω)',0.08]]],
+['Motor',[['pp','Pole pairs',5],['nl','No-load RPM at that voltage',3650],['rph','Phase resistance (Ω)',0.02]]],
+['Bike and rider',[['mass','Bike + rider mass (kg)',160],['rf','Weight on rear wheel (%)',55],['cgh','Centre of gravity height (m)',0.6],['wb','Wheelbase (m)',1.3],['blen','Bike length, front of tyre to tail (m)',1.9],['dia','Wheel diameter (mm)',473],['gear','Gear ratio (motor : wheel)',3.21],['eff','Gear efficiency (%)',93],['mu','Tyre grip (μ)',0.9],['crr','Rolling resistance',0.02],['cda','Drag area CdA (m²)',0.5]]],
+['Check against reality',[['act','Your real 50 m time (s, optional)','']]]];
+const $=id=>document.getElementById(id);
+const box=$('inputs');
+G.forEach((g,i)=>{const d=document.createElement('details');if(i<2)d.open=true;
+d.innerHTML='<summary>'+g[0]+'</summary>'+g[1].map(f=>`<div class="f"><label for="${f[0]}">${f[1]}</label><input type="number" id="${f[0]}" value="${f[2]}" step="any"></div>`).join('')+(i==0?'<div class="f"><label for="boost">Boost active</label><input type="checkbox" id="boost"></div>':'');box.appendChild(d)});
+const LIM=[['Throttle ramp','#8a97a3'],['Phase current','#0b6bcb'],['Line current','#e0561b'],['Back-EMF','#8e44ad'],['Speed cap','#2a9d5c'],['Tyre grip / wheelie','#c9a000']];
+$('leg').innerHTML=LIM.map(l=>`<span><i style="background:${l[1]}"></i>${l[0]}</span>`).join('');
+const P={};function read(){G.forEach(g=>g[1].forEach(f=>P[f[0]]=parseFloat($(f[0]).value)));P.boost=$('boost').checked}
+let D=null,S=null,tms=0,playing=true,last=0;
+function sim(p){
+const g=9.81,dt=.001,r=p.dia/2000,circ=Math.PI*p.dia/1000,w0=p.nl*Math.PI/30;
+const Kt=1.5*p.pp*(p.vnom/Math.sqrt(3)/(p.pp*w0));
+const lineL=p.boost?p.bline:p.gp,phL=p.boost?p.bphase:p.phase;
+const capR=p.maxrpm*p.gs/100,rf=p.rf/100,L=p.wb,h=p.cgh,et=p.eff/100;
+const at=p.mu*g*rf/(1-p.mu*h/L),aw=g*(1-rf)*L/h,aLim=Math.min(at,aw);
+const keys=['t','x','v','rpm','a','ip','il','vb','pe','pw','thr','lim','aw'];
+const o={};keys.forEach(k=>o[k]=[]);
+let t=0,x=0,v=0,Il=0,sp={};
+while(t<30&&x<50+p.blen){
+const rpm=v/circ*60*p.gear,w=rpm*Math.PI/30;
+const V=Math.max(p.vnom*.5,p.vnom-p.rint*Il);
+const thr=Math.min(1,t*1000/Math.max(1,p.ramp));
+const cmd=phL*thr;
+const Pav=V*lineL*thr,aq=1.5*p.rph,bq=Kt*w;
+const Ipl=(-bq+Math.sqrt(bq*bq+4*aq*Pav))/(2*aq);
+const w0v=w0*V/p.vnom,fw=Math.max(0,Math.min(1,(w0v*.98-w)/(w0v*.18)));
+const capf=Math.max(0,Math.min(1,(capR-rpm)/(capR*.05)));
+let I=Math.min(cmd,Ipl)*fw*capf,lim;
+if(capf<1)lim=4;else if(fw<1)lim=3;else if(Ipl<cmd)lim=2;else if(thr<1)lim=0;else lim=1;
+const drag=p.crr*p.mass*g+.5*1.2*p.cda*v*v;
+let F=Kt*I*p.gear*et/r;
+const Fm=p.mass*aLim+drag;
+if(F>Fm){F=Fm;I=F*r/(Kt*p.gear*et);lim=5}
+let a=(F-drag)/p.mass;if(v<.01&&F<=p.crr*p.mass*g)a=0;
+const Pin=Kt*I*w+aq*I*I;Il=Pin/V;
+if(t*1000%1<1e-6||true){o.t.push(Math.round(t*1000));o.x.push(x);o.v.push(v*3.6);o.rpm.push(rpm);o.a.push(a);o.ip.push(I);o.il.push(Il);o.vb.push(V);o.pe.push(Pin/1000);o.pw.push(F*v/1000);o.thr.push(thr*100);o.lim.push(lim);o.aw.push(Math.min(1,Math.max(0,(a/aw-.75)/.25)))}
+v=Math.max(0,v+a*dt);x+=v*dt;t+=dt;
+[10,25].forEach(m=>{if(x>=m+p.blen&&!sp[m])sp[m]=t});
+}
+const fin=x>=50+p.blen,tf=fin?t-(x-50-p.blen)/Math.max(v,.01):null;
+return{o,fin,tf,sp,vend:v*3.6,aLim,at,aw,n:o.t.length,capR};
+}
+function fmt(v,d){return v.toFixed(d)}
+function summary(){
+const o=D.o,n=D.n,mx=a=>Math.max(...a),mn=a=>Math.min(...a);
+const cnt=LIM.map((_,i)=>o.lim.filter(l=>l==i).length/n*100);
+const top=cnt.indexOf(Math.max(...cnt));
+const act=P.act>0&&D.fin?` <span>(real ${fmt(P.act,2)} s, prediction is ${fmt(D.tf-P.act,2)} s ${D.tf>P.act?'slow':'fast'})</span>`:'';
+const c=[[D.fin?fmt(D.tf,2)+' s':'No finish','50 m time'+(act?'':'')],[fmt(D.vend,1),'km/h at the line'],[D.sp[10]?fmt(D.sp[10],2)+' s':'–','10 m'],[D.sp[25]?fmt(D.sp[25],2)+' s':'–','25 m'],[fmt(mx(o.il),0)+' A','peak line current'],[fmt(mx(o.ip),0)+' A','peak phase current'],[fmt(mn(o.vb),1)+' V','lowest voltage'],[fmt(mx(o.pe),1)+' kW','peak electrical power'],[fmt(mx(o.a),1)+' m/s²','peak acceleration'],[LIM[top][0],fmt(cnt[top],0)+'% of the run limited by']];
+$('sum').innerHTML=c.map(a=>`<div><b>${a[0]}</b><span>${a[1]}</span></div>`).join('')+(act?`<div style="grid-column:1/-1;border-color:var(--warn)">${act.replace(/<\/?span>/g,'')}</div>`:'');
+}
+const sc=$('scene'),sx=sc.getContext('2d'),ch=$('chart'),cx=ch.getContext('2d');
+function fit(c,h){const d=devicePixelRatio||1;c.width=c.clientWidth*d;c.height=h*d;c.getContext('2d').setTransform(d,0,0,d,0,0)}
+function css(n){return getComputedStyle(document.documentElement).getPropertyValue(n).trim()}
+function bike(c,x,y,s,wa,pitch,lean,col,acc){
+c.save();c.translate(x,y);c.rotate(-pitch);c.lineCap='round';c.lineJoin='round';
+const R=.236*s,WB=P.wb*s,k=WB/117;
+const wheel=(px)=>{c.strokeStyle=col;c.lineWidth=4;c.beginPath();c.arc(px,0,R,0,7);c.stroke();c.lineWidth=1.5;for(let i=0;i<4;i++){const a=wa+i*Math.PI/4;c.beginPath();c.moveTo(px-R*Math.cos(a),-R*Math.sin(a));c.lineTo(px+R*Math.cos(a),R*Math.sin(a));c.stroke()}};
+wheel(0);wheel(WB);
+c.strokeStyle=col;c.lineWidth=5;c.beginPath();c.moveTo(0,0);c.lineTo(35*k,-8*k);c.lineTo(70*k,-30*k);c.lineTo(105*k,-44*k);c.lineTo(WB,0);c.stroke();
+c.strokeStyle=acc;c.lineWidth=7;c.beginPath();c.moveTo(25*k,-36*k);c.lineTo(78*k,-38*k);c.stroke();
+c.fillStyle=acc;c.fillRect(38*k,-26*k,34*k,16*k);
+const hx=50*k,hy=-44*k,tl=42*k,sxh=hx+tl*Math.sin(lean),sy=hy-tl*Math.cos(lean);
+c.strokeStyle=col;c.lineWidth=7;c.beginPath();c.moveTo(hx,hy);c.lineTo(sxh,sy);c.stroke();
+c.lineWidth=4;c.beginPath();c.moveTo(sxh,sy);c.lineTo(104*k,-50*k);c.moveTo(hx,hy);c.lineTo(76*k,-30*k);c.lineTo(58*k,-10*k);c.stroke();
+c.fillStyle=acc;c.beginPath();c.arc(sxh+9*Math.sin(lean+.3),sy-10*Math.cos(lean),9,0,7);c.fill();
+c.restore()}
+function drawScene(i){
+const W=sc.clientWidth,H=250,ppm=90,gy=H*.74,o=D.o,xb=o.x[i],a=o.a[i];
+const sky=css('--sky'),road=css('--road'),mark=css('--mark'),ink=css('--ink'),acc=css('--acc');
+sx.fillStyle=sky;sx.fillRect(0,0,W,H);sx.fillStyle=road;sx.fillRect(0,gy,W,H-gy);
+const bx=W*.5,S2=m=>bx+(m-xb)*ppm;
+sx.fillStyle=mark;sx.font='11px JetBrains Mono,monospace';sx.textAlign='center';
+for(let m=Math.max(0,Math.floor(xb-bx/ppm));m<=Math.min(55,xb+(W-bx)/ppm+1);m++){const px=S2(m);sx.fillRect(px,gy,1,m%5?6:12);if(m%5==0)sx.fillText(m+' m',px,gy+26)}
+sx.fillRect(S2(0)-2,gy-30,3,30);
+const fx=S2(50);for(let k=0;k<6;k++){sx.fillStyle=k%2?mark:ink;sx.fillRect(fx,gy-48+k*8,8,8);sx.fillStyle=k%2?ink:mark;sx.fillRect(fx+8,gy-48+k*8,8,8)}
+const v=o.v[i];if(v>8){sx.strokeStyle=mark;sx.globalAlpha=.35;sx.lineWidth=2;for(let k=0;k<5;k++){const yy=gy-30-k*28,off=(xb*ppm*1.6+k*70)%260;sx.beginPath();sx.moveTo(bx-110-off,yy);sx.lineTo(bx-110-off-v*1.2,yy);sx.stroke()}sx.globalAlpha=1}
+const r=P.dia/2000;
+bike(sx,bx-(r+P.wb)*ppm,gy-r*ppm,ppm,-xb/r,o.aw[i]*.4,.3+Math.min(1,Math.max(0,a/8))*.6,ink,acc);
+sx.fillStyle=ink;sx.globalAlpha=.9;sx.fillRect(20,H-14,W-40,4);sx.fillStyle=acc;sx.fillRect(20,H-14,(W-40)*Math.min(1,xb/(50+P.blen)),4);sx.globalAlpha=1;
+sx.textAlign='left';sx.fillStyle=ink;sx.font='600 13px Barlow,sans-serif';sx.fillText((tms/1000).toFixed(3)+' s   '+xb.toFixed(2)+' m (front tyre)',14,20);
+if(o.aw[i]>.05){sx.fillStyle=css('--warn');sx.fillText('Front wheel lifting',14,38)}
+}
+function drawChart(i){
+const W=ch.clientWidth,o=D.o,n=D.n,T=o.t[n-1]||1,pw=44,pnl=[['v','Speed km/h',0],['ip','Phase A',0],['il','Line A',0],['vb','Battery V',1]],ph=64,gap=16;
+const ink=css('--ink'),mute=css('--mute'),line=css('--line'),acc=css('--acc');
+cx.clearRect(0,0,W,340);cx.font='11px JetBrains Mono,monospace';
+const X=t=>pw+(W-pw-8)*t/T,st=Math.max(1,Math.floor(n/600));
+pnl.forEach((p,k)=>{const y0=8+k*(ph+gap),a=o[p[0]];let lo=p[2]?Math.min(...a)-1:0,hi=Math.max(...a)*1.08||1;if(p[2]&&hi-lo<2)hi=lo+2;
+const Y=v=>y0+ph-(v-lo)/(hi-lo)*ph;
+cx.strokeStyle=line;cx.lineWidth=1;cx.strokeRect(pw,y0,W-pw-8,ph);
+cx.fillStyle=mute;cx.textAlign='right';cx.fillText(hi.toFixed(0),pw-4,y0+9);cx.fillText(lo.toFixed(0),pw-4,y0+ph);
+cx.textAlign='left';cx.fillText(p[1],pw+4,y0+11);
+cx.strokeStyle=k==3?'#8e44ad':k==2?'#e0561b':acc;cx.lineWidth=1.8;cx.beginPath();for(let j=0;j<n;j+=st){const px=X(o.t[j]),py=Y(a[j]);j?cx.lineTo(px,py):cx.moveTo(px,py)}cx.stroke()});
+const sy=8+4*(ph+gap)-6;
+for(let j=0;j<n;j+=st){cx.fillStyle=LIM[o.lim[j]][1];cx.fillRect(X(o.t[j]),sy,Math.max(2,(W-pw-8)*st/T+1),10)}
+cx.fillStyle=mute;cx.textAlign='left';cx.fillText('limiter',2,sy+9);
+cx.textAlign='center';[0,.25,.5,.75,1].forEach(f=>cx.fillText((T*f/1000).toFixed(1)+'s',X(T*f),sy+24));
+cx.strokeStyle=ink;cx.lineWidth=1;cx.beginPath();cx.moveTo(X(o.t[i]),4);cx.lineTo(X(o.t[i]),sy+12);cx.stroke()}
+const GA=[['Speed','v','km/h',1],['Motor','rpm','rpm',0],['Phase','ip','A',0],['Line','il','A',0],['Battery','vb','V',1],['Power in','pe','kW',2],['Accel','a','m/s²',2],['Throttle','thr','%',0]];
+$('gauges').innerHTML=GA.map(g=>`<div><span>${g[0]} (${g[2]})</span><b id="g_${g[1]}">–</b></div>`).join('')+'<div style="grid-column:span 2"><span>Limited by</span><b id="g_lim" style="font-family:Barlow">–</b></div>';
+const COLS=[['t (ms)','t',0],['front tyre (m)','x',3],['v (km/h)','v',2],['rpm','rpm',0],['a (m/s²)','a',2],['phase A','ip',1],['line A','il',1],['V','vb',2],['P in kW','pe',2],['P wheel kW','pw',2],['throttle %','thr',0]];
+$('log').innerHTML='<thead><tr>'+COLS.map(c=>`<th>${c[0]}</th>`).join('')+'<th>limited by</th></tr></thead><tbody id="lb"></tbody>';
+let lastRow=-1;
+function ui(){
+const i=Math.min(D.n-1,Math.floor(tms)),o=D.o;
+drawScene(i);drawChart(i);
+GA.forEach(g=>$('g_'+g[1]).textContent=o[g[1]][i].toFixed(g[3]));
+$('g_lim').textContent=LIM[o.lim[i]][0];
+$('scrub').value=tms;
+if(i!=lastRow){lastRow=i;let h='';for(let j=i-6;j<=i+6;j++){if(j<0||j>=D.n)continue;h+=`<tr${j==i?' class="c"':''}>`+COLS.map(c=>`<td>${o[c[1]][j].toFixed(c[2])}</td>`).join('')+`<td>${LIM[o.lim[j]][0]}</td></tr>`}$('lb').innerHTML=h}
+}
+function frame(ts){
+if(playing){tms+=(ts-last)*parseFloat($('spd').value);if(tms>=D.n-1){tms=D.n-1;playing=false;$('play').textContent='Play'}}
+last=ts;if(D)ui();requestAnimationFrame(frame)}
+function run(restart=true){read();D=sim(P);summary();$('scrub').max=D.n-1;if(restart){tms=0;playing=true;$('play').textContent='Pause'}lastRow=-1;ui()}
+let tm;box.addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(run,200)});
+const PRE={now:{gp:88,gs:30},full:{gp:100,gs:100},boost:{gp:100,gs:100,boost:1}};
+document.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{const p=PRE[b.dataset.pre];$('gp').value=p.gp;$('gs').value=p.gs;$('boost').checked=!!p.boost;run()});
+$('play').onclick=()=>{if(!playing&&tms>=D.n-1)tms=0;playing=!playing;$('play').textContent=playing?'Pause':'Play'};
+$('replay').onclick=()=>{tms=0;playing=true;$('play').textContent='Pause'};
+$('scrub').oninput=e=>{tms=parseFloat(e.target.value);playing=false;$('play').textContent='Play'};
+$('copy').onclick=async()=>{const o=D.o,hd=COLS.map(c=>c[0]).concat('limited by').join(',');const rows=[hd];for(let j=0;j<D.n;j++)rows.push(COLS.map(c=>o[c[1]][j].toFixed(c[2])).join(',')+','+LIM[o.lim[j]][0]);const csv=rows.join('\n');
+try{await navigator.clipboard.writeText(csv);$('msg').textContent='Copied '+D.n+' rows.'}catch(e){const t=$('ta');t.hidden=false;t.value=csv;t.select();$('msg').textContent='Select all in the box below and copy it ('+D.n+' rows).'}};
+addEventListener('resize',()=>{fit(sc,250);fit(ch,340);if(D)ui()});
+fit(sc,250);fit(ch,340);run();requestAnimationFrame(ts=>{last=ts;frame(ts)});
+</script>
+</body>
+</html>
