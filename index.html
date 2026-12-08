@@ -60,7 +60,7 @@ textarea{width:100%;height:80px;font:11px 'JetBrains Mono',monospace;background:
 <aside class="panel">
 <div class="pre">
 <button data-pre="now">My current tune</button>
-<button data-pre="full">100% / 100%</button>
+<button data-pre="full">100 A line</button>
 <button data-pre="boost">With boost</button>
 </div>
 <div id="inputs"></div>
@@ -89,12 +89,11 @@ textarea{width:100%;height:80px;font:11px 'JetBrains Mono',monospace;background:
 const G=[
 ['Controller (from Fardriver app)',[
 ['phase','Max phase current (A)',300],
-['gp','Gear power output = max line current (A)',88],['gs','Gear speed (%)',30],
-['maxrpm','Max speed (RPM)',3600],['ramp','Throttle ramp 0 to 100% (ms)',300],
+['gp','Gear power output = max line current (A)',88],['gs','Gear speed slider (%)',34],['cap','Motor RPM at 100% slider',12000],['ramp','Throttle ramp 0 to 100% (ms)',300],
 ['bline','Boost line current (A)',100],['bphase','Boost phase current (A)',340]]],
 ['Battery',[['vnom','Pack voltage at rest (V)',74],['rint','Pack + wiring resistance (Ω)',0.08]]],
 ['Motor',[['pp','Pole pairs',5],['nl','No-load RPM at that voltage',3650],['rph','Phase resistance (Ω)',0.02]]],
-['Bike and rider',[['mass','Bike + rider mass (kg)',160],['rf','Weight on rear wheel (%)',55],['cgh','Centre of gravity height (m)',0.6],['wb','Wheelbase (m)',1.3],['blen','Bike length, front of tyre to tail (m)',1.9],['dia','Wheel diameter (mm)',473],['gear','Gear ratio (motor : wheel)',3.21],['eff','Gear efficiency (%)',93],['mu','Tyre grip (μ)',0.9],['crr','Rolling resistance',0.02],['cda','Drag area CdA (m²)',0.5]]],
+['Bike and rider',[['mass','Bike + rider mass (kg)',160],['rf','Weight on rear wheel (%)',55],['cgh','Centre of gravity height (m)',0.6],['wb','Wheelbase (m)',1.3],['blen','Bike length, front of tyre to tail (m)',1.9],['dia','Wheel diameter (mm)',473],['gear','Gear ratio (motor : wheel)',4],['eff','Gear efficiency (%)',93],['mu','Tyre grip (μ)',0.9],['crr','Rolling resistance',0.02],['cda','Drag area CdA (m²)',0.5]]],
 ['Check against reality',[['act','Your real 50 m time (s, optional)','']]]];
 const $=id=>document.getElementById(id);
 const box=$('inputs');
@@ -108,7 +107,7 @@ function sim(p){
 const g=9.81,dt=.001,r=p.dia/2000,circ=Math.PI*p.dia/1000,w0=p.nl*Math.PI/30;
 const Kt=1.5*p.pp*(p.vnom/Math.sqrt(3)/(p.pp*w0));
 const lineL=p.boost?p.bline:p.gp,phL=p.boost?p.bphase:p.phase;
-const capR=p.maxrpm*p.gs/100,rf=p.rf/100,L=p.wb,h=p.cgh,et=p.eff/100;
+const capR=p.cap*p.gs/100,rf=p.rf/100,L=p.wb,h=p.cgh,et=p.eff/100;
 const at=p.mu*g*rf/(1-p.mu*h/L),aw=g*(1-rf)*L/h,aLim=Math.min(at,aw);
 const keys=['t','x','v','rpm','a','ip','il','vb','pe','pw','thr','lim','aw'];
 const o={};keys.forEach(k=>o[k]=[]);
@@ -212,8 +211,8 @@ if(playing){tms+=(ts-last)*parseFloat($('spd').value);if(tms>=D.n-1){tms=D.n-1;p
 last=ts;if(D)ui();requestAnimationFrame(frame)}
 function run(restart=true){read();D=sim(P);summary();$('scrub').max=D.n-1;if(restart){tms=0;playing=true;$('play').textContent='Pause'}lastRow=-1;ui()}
 let tm;box.addEventListener('input',()=>{clearTimeout(tm);tm=setTimeout(run,200)});
-const PRE={now:{gp:88,gs:30},full:{gp:100,gs:100},boost:{gp:100,gs:100,boost:1}};
-document.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{const p=PRE[b.dataset.pre];$('gp').value=p.gp;$('gs').value=p.gs;$('boost').checked=!!p.boost;run()});
+const PRE={now:{gp:88},full:{gp:100},boost:{gp:100,boost:1}};
+document.querySelectorAll('[data-pre]').forEach(b=>b.onclick=()=>{const p=PRE[b.dataset.pre];$('gp').value=p.gp;$('boost').checked=!!p.boost;run()});
 $('play').onclick=()=>{if(!playing&&tms>=D.n-1)tms=0;playing=!playing;$('play').textContent=playing?'Pause':'Play'};
 $('replay').onclick=()=>{tms=0;playing=true;$('play').textContent='Pause'};
 $('scrub').oninput=e=>{tms=parseFloat(e.target.value);playing=false;$('play').textContent='Play'};
